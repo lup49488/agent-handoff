@@ -246,3 +246,37 @@ session sees.
 - More than one fixture. A positive result on task F shows a package can pay
   where a task is built to reward it; how often real work looks like task F
   is a separate question.
+
+## Status of phase 0
+
+Built, and checked without reading any large input:
+
+- **Task F**, in [`benchmarks/fixtures/task-f/`](../benchmarks/fixtures/task-f/README.md):
+  a four-stage billing pipeline over about 2.1 million generated events,
+  with the four faults, the two decoys (the daylight-saving rules, the
+  invoice lines' rounding) and the direct fix that has to be undone (ordering
+  `sort_key` by time breaks the revision rule). The public check takes about
+  23 seconds and reports the first stage that differs; run on each fault
+  fixed in turn, it stopped at stages 1, 2, 3 and 4 and then passed, and it
+  stopped each wrong fix at the stage it leaves wrong.
+- **Its evaluators**, judging the code on a small year of their own with
+  accounts, regions, tax rates and credits the project does not have. They
+  tell all thirteen variants apart: the stages in order, each fault on its
+  own, the three rejected fixes and the alternative correct one.
+- **`benchmarks/long_task.py`**: the plan (frozen hashes, stop rule, each
+  source's recovery order), the source run with a snapshot that does not
+  stop it, recoveries from the snapshot with the package stripped for
+  Baseline, edit histories with their text, the fixture's signatures of
+  decoys tried, and tool calls and tokens read from the Codex session log.
+  `run_bounded_process` gained the snapshot trigger. An offline end-to-end
+  test runs a stand-in fixture through a source and both recoveries.
+
+Not yet done: the full calibration, which runs the public check repeatedly.
+On the machine the test was built on, that check failed at random -- about
+one run in ten on Python 3.12, most runs on 3.10, one in five on 3.13 --
+with errors no code can produce (an `int` where a `datetime` must be, an
+object compared with a string, access violations), while the same runs
+otherwise gave identical results. A deterministic stress script showed the
+same on its own. Until the machine is shown to be stable, no timed run is
+trustworthy on it, and the full calibration now runs the public check twice
+and requires the same answer.

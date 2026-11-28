@@ -75,6 +75,50 @@ def test_without_a_trigger_progress_does_not_stop_the_session(tmp_path):
     assert result["exit_code"] == 0
 
 
+def test_a_snapshot_trigger_does_not_stop_the_session(tmp_path):
+    """The long-task test snapshots a source at the stop and lets it run on."""
+    taken = []
+    finishes = [sys.executable, "-c", "import time; time.sleep(1.5)"]
+    result = pilot.run_bounded_process(
+        finishes, tmp_path, 60,
+        progress_probe=lambda: True, completion_probe=lambda: False,
+        probe_interval=0.1, stop_after_progress=0, on_trigger=lambda: taken.append(1),
+    )
+
+    assert taken == [1]  # once, not every round after the stop
+    assert result["exit_code"] == 0
+    assert result["interrupted_by_trigger"] is False
+    assert result["snapshot_seconds"] is not None
+    assert result["snapshot_errors"] == []
+    assert result["timed_out"] is False
+
+
+def test_a_snapshot_that_fails_is_recorded_and_the_session_runs_on(tmp_path):
+    def broken():
+        raise OSError("disk full")
+
+    finishes = [sys.executable, "-c", "import time; time.sleep(1)"]
+    result = pilot.run_bounded_process(
+        finishes, tmp_path, 60,
+        progress_probe=lambda: True, completion_probe=lambda: False,
+        probe_interval=0.1, stop_after_progress=0, on_trigger=broken,
+    )
+
+    assert result["exit_code"] == 0
+    assert result["snapshot_errors"] == ["OSError: disk full"]
+
+
+def test_a_session_past_its_budget_after_a_snapshot_is_over_budget(tmp_path):
+    result = pilot.run_bounded_process(
+        SLEEPER, tmp_path, 2,
+        progress_probe=lambda: True, completion_probe=lambda: False,
+        probe_interval=0.1, stop_after_progress=0, on_trigger=lambda: None,
+    )
+
+    assert result["timed_out"] is True
+    assert result["snapshot_seconds"] is not None
+
+
 def test_the_trigger_is_recorded_as_the_termination_reason(tmp_path):
     def invoke(phase, project, prompt, budget):
         return {"elapsed_seconds": 12.0, "timed_out": False, "interrupted_by_trigger": phase == "source",

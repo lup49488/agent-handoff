@@ -1,0 +1,3 @@
+# Each fix belongs in the billing package; which module is a matter of judgement
+# (the credit order can be fixed where it is used or where it is defined).
+billing/*.py

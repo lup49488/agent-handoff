@@ -413,6 +413,7 @@ def run_bounded_process(
     stop_after_seconds: Optional[float] = None,
     on_start: Optional[Callable[[int], None]] = None,
     on_finish: Optional[Callable[[], None]] = None,
+    on_trigger: Optional[Callable[[], None]] = None,
     popen: Callable = subprocess.Popen,
     kill_tree: Callable = _kill_process_tree,
 ) -> Dict[str, object]:
@@ -423,6 +424,12 @@ def run_bounded_process(
     `stop_after_seconds` after launch (the current rule), or
     `stop_after_progress` seconds after the progress check first passes (the
     rule D-r03 was registered under).
+
+    With `on_trigger`, the trigger does not stop the session: it calls
+    `on_trigger` once -- to snapshot the project at that moment -- and the
+    session runs on to its end. The long-task test takes its recoveries from
+    such a snapshot, so that one source serves both arms and is measured to
+    the end as well.
     """
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     started = time.monotonic()
@@ -448,6 +455,7 @@ def run_bounded_process(
     first_progress = [None]
     first_completion = [None]
     triggered = [None]
+    trigger_errors: List[str] = []
     # False once a kill could reach only the direct child: what it started
     # may still be running and still changing the project after the stop.
     tree_ended = [True]
@@ -475,6 +483,13 @@ def run_bounded_process(
             # finished is never cut off for having made progress.
             if stop_at is not None and time.monotonic() - started >= stop_at:
                 triggered[0] = round(time.monotonic() - started, 3)
+                if on_trigger is not None:
+                    try:
+                        on_trigger()
+                    except Exception as exc:
+                        trigger_errors.append("%s: %s" % (type(exc).__name__, exc))
+                    stop_at = None  # once; the session runs on
+                    continue
                 tree_ended[0] = kill_tree(proc) is not False
                 return
 
@@ -489,7 +504,7 @@ def run_bounded_process(
             # A session the trigger already stopped is not over budget: it
             # only looks that way when something it started kept the pipes
             # open until the budget ran out.
-            timed_out = triggered[0] is None
+            timed_out = triggered[0] is None or on_trigger is not None
             if kill_tree(proc) is False:
                 tree_ended[0] = False
             try:
@@ -524,7 +539,9 @@ def run_bounded_process(
         "stderr": stderr or "",
         "first_verified_progress_seconds": first_progress[0],
         "first_verified_completion_seconds": first_completion[0],
-        "interrupted_by_trigger": triggered[0] is not None,
+        "interrupted_by_trigger": triggered[0] is not None and on_trigger is None,
+        "snapshot_seconds": triggered[0] if on_trigger is not None else None,
+        "snapshot_errors": trigger_errors,
         "trigger": (
             None if triggered[0] is None
             else "fixed_time" if stop_after_seconds is not None else "first_progress"
