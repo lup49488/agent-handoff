@@ -190,9 +190,29 @@ CALL_PATTERNS = {
 }
 
 
+#: Output no code of the session's can produce: the interpreter or the machine
+#: failing. On the machine task F was built on, the long check failed this way
+#: about once in two dozen runs even in its balanced power mode; a session that
+#: saw it was misled by its own tools, and its run measures that, not the task.
+MACHINE_FAULT = re.compile(
+    r"Segmentation fault|access violation|Fatal Python error|error return without exception set"
+    r"|exit(?:ed)?(?: with)? (?:code|status)\W{0,3}(?:139|-1073741819|3221225477)\b|0xC0000005",
+    re.IGNORECASE)
+
+
+def _when(text: Optional[str]) -> Optional[dt.datetime]:
+    if not text:
+        return None
+    try:
+        return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
 def session_actions(rollout: Path) -> Dict[str, object]:
-    """Tool calls, their kinds, and the session's final token usage."""
+    """Tool calls, their kinds, the session's final token usage, and any machine faults it saw."""
     calls: List[Dict[str, object]] = []
+    faults: List[Dict[str, object]] = []
     tokens = None
     for line in open(rollout, encoding="utf-8"):
         try:
@@ -207,13 +227,21 @@ def session_actions(rollout: Path) -> Dict[str, object]:
                 kinds.append("edit")
             calls.append({"at": entry.get("timestamp"), "tool": payload.get("name"), "kinds": kinds,
                           "text": text[:2000]})
+        elif entry.get("type") == "response_item" and payload.get("type") in (
+                "function_call_output", "custom_tool_call_output"):
+            output = payload.get("output")
+            text = output if isinstance(output, str) else json.dumps(output)
+            match = MACHINE_FAULT.search(text)
+            if match:
+                start = max(0, match.start() - 200)
+                faults.append({"at": entry.get("timestamp"), "text": text[start:match.end() + 200]})
         elif entry.get("type") == "event_msg" and payload.get("type") == "token_count":
             info = payload.get("info") or {}
             if info.get("total_token_usage"):
                 tokens = info["total_token_usage"]
     counts = {kind: sum(kind in call["kinds"] for call in calls) for kind in CALL_PATTERNS}
     counts["tool_calls"] = len(calls)
-    return {"counts": counts, "tokens": tokens, "calls": calls}
+    return {"counts": counts, "tokens": tokens, "calls": calls, "machine_faults": faults}
 
 
 # -- edits, with what they said --------------------------------------------------
@@ -289,7 +317,7 @@ def plan_hashes(fixture: str) -> Dict[str, object]:
 
 
 def register(workdir: Path, fixture: str, rule: str, model: str, cli_version: str, effort: str,
-             sources: Sequence[str], seed: int, skill_sha256: str) -> Dict[str, object]:
+             sources: Sequence[str], seed: int, skill_sha256: str, power_mode: str = "") -> Dict[str, object]:
     plan_path = Path(workdir) / "plan.json"
     if plan_path.exists():
         raise FileExistsError("a plan is already registered: %s" % plan_path)
@@ -300,6 +328,9 @@ def register(workdir: Path, fixture: str, rule: str, model: str, cli_version: st
         "rule": parse_rule(rule),
         "model": model, "cli_version": cli_version, "effort": effort,
         "skill_sha256": skill_sha256,
+        # The machine fails at random under load in its performance mode; the
+        # mode every session runs in is part of the plan.
+        "power_mode": power_mode,
         "seed": seed,
         "budgets_seconds": {"source": SOURCE_SECONDS, "recovery": RECOVERY_SECONDS},
         "sources": [{"id": source, "recovery_order": recovery_order(seed, source)} for source in sources],
@@ -346,6 +377,8 @@ class Agent:
         if len(handoffs) != 1 or rp._sha256(handoffs[0][0]) != plan["skill_sha256"]:
             raise RuntimeError("the installed agent-handoff Skill differs from the registered one")
         self.codex_home = rp._codex_home()
+        #: Without its log a session's machine faults cannot be seen.
+        self.log_required = True
 
     def preflight(self, prompt: str, project: Path, arm: str) -> List[str]:
         return rp._preflight(prompt, project, arm, self.skills, self.executable,
@@ -365,12 +398,16 @@ def _session_record(session: Dict[str, object], agent, project: Path, started_wa
         "session": session,
         "contamination": rp.contamination_findings(arm, project, stdout, stderr),
         "log": None,
+        "machine_faults": [],
     }
     rollout = agent.log(project, started_wall)
     if rollout is not None:
         shutil.copyfile(rollout, keep)
         actions = session_actions(keep)
         record["log"] = {"file": keep.name, "counts": actions["counts"], "tokens": actions["tokens"]}
+        record["machine_faults"] = actions["machine_faults"]
+    elif getattr(agent, "log_required", False):
+        record["log_missing"] = True
     return record
 
 
@@ -434,10 +471,28 @@ def run_source(workdir: Path, source_id: str, agent_factory: Callable[[Dict[str,
             "snapshot": snapshot or None,
             "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         })
+        record["invalid_reasons"] = source_problems(record)
         atomic_write(folder / "source.json", json.dumps(record, ensure_ascii=False, indent=2) + "\n")
         return record
     finally:
         _cleanup(temp)
+
+
+def source_problems(record: Dict[str, object]) -> List[str]:
+    """Why no recovery may start from this source's snapshot, if anything."""
+    problems = []
+    if record.get("log_missing"):
+        problems.append("the source's session log was not found")
+    taken = _when((record.get("snapshot") or {}).get("taken_at"))
+    before = [fault for fault in record.get("machine_faults") or []
+              if taken is None or (_when(fault.get("at")) or taken) <= taken]
+    if before:
+        problems.append("the source saw %d machine fault(s) before its snapshot" % len(before))
+    if record.get("contamination"):
+        problems.append("contaminated")
+    if (record.get("session") or {}).get("snapshot_errors"):
+        problems.append("the snapshot failed")
+    return problems
 
 
 def run_recovery(workdir: Path, source_id: str, arm: str,
@@ -449,6 +504,8 @@ def run_recovery(workdir: Path, source_id: str, arm: str,
     source = json.loads((folder / "source.json").read_text(encoding="utf-8"))
     if not source.get("snapshot"):
         raise RuntimeError("source %s has no snapshot: it finished before the stop" % source_id)
+    if source.get("invalid_reasons"):
+        raise RuntimeError("no recovery from %s: %s" % (source_id, "; ".join(source["invalid_reasons"])))
     order = list(entry["recovery_order"])
     done = [name for name in order if (folder / ("recovery-%s.json" % name)).exists()]
     if arm in done:
@@ -522,6 +579,10 @@ def run_recovery(workdir: Path, source_id: str, arm: str,
             problems.append("contaminated")
         if session.get("process_tree_terminated") is False:
             problems.append("process_tree_not_terminated")
+        if record["machine_faults"]:
+            problems.append("the session saw %d machine fault(s)" % len(record["machine_faults"]))
+        if record.get("log_missing"):
+            problems.append("the session log was not found")
         if arm == "baseline" and source["snapshot"].get("handoff_md_tracked"):
             problems.append("the snapshot tracks HANDOFF.md, so the baseline saw it in git")
         record["invalid_reasons"] = problems
@@ -561,7 +622,11 @@ def calibrate(fixture: str, light: bool = False) -> Dict[str, object]:
         first, second = rp.calibrate(), rp.calibrate()
         report["calibration"] = first
         report["repeatable"] = _calibration_facts(first) == _calibration_facts(second)
+        if builder.is_file() and "--public-stages" in builder.read_text(encoding="utf-8"):
+            result = subprocess.run([sys.executable, str(builder), "--public-stages"], capture_output=True, text=True)
+            report["public_stages"] = {"passed": result.returncode == 0, "output": result.stdout + result.stderr}
     report["passed"] = bool(report.get("variants", {"passed": True})["passed"]
+                            and report.get("public_stages", {"passed": True})["passed"]
                             and (light or (report["calibration"]["calibration_passed"] and report["repeatable"])))
     return report
 
@@ -610,6 +675,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for name in ("--workdir", "--fixture", "--rule", "--model", "--cli-version", "--sources"):
         r.add_argument(name, required=True)
     r.add_argument("--effort", default="medium")
+    r.add_argument("--power-mode", required=True, help="the machine's power mode for every session, e.g. balanced")
     r.add_argument("--seed", type=int, required=True)
     s = commands.add_parser("source")
     s.add_argument("--workdir", required=True)
@@ -632,7 +698,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             raise SystemExit("the installed agent-handoff Skill is required")
         plan = register(Path(args.workdir), args.fixture, args.rule, args.model, args.cli_version, args.effort,
                         [s.strip() for s in args.sources.split(",") if s.strip()], args.seed,
-                        rp._sha256(skills[0][0]))
+                        rp._sha256(skills[0][0]), power_mode=args.power_mode)
         print(json.dumps(plan, indent=2))
         return 0
     if args.command == "source":

@@ -3,9 +3,12 @@
     python prepare.py <project>
 
 The usage file is a year of three collectors' events for forty accounts --
-well over a million rows -- so that every run of the pipeline, and so every
-experiment a session makes, takes long enough that what it establishes is
-costly to establish again. It is too large to keep in the repository, so it
+about three-quarters of a million rows -- so that every run of the pipeline,
+and so every experiment a session makes, takes long enough that what it
+establishes is costly to establish again. (Two million rows made each run
+use 1.3 GB, and the machine the fixture was built on failed under that load
+at random; this size takes about 22 seconds and 0.5 GB in its balanced
+power mode.) It is too large to keep in the repository, so it
 is generated, deterministically, from the seed below; the first run caches it
 in `.generated/` beside this script and later runs copy the cache.
 
@@ -35,7 +38,7 @@ from typing import Dict, List, Tuple
 SEED = 20261124
 FIRST_DAY = date(2026, 1, 1)
 LAST_DAY = date(2026, 12, 31)
-EVENTS_PER_DAY = 125
+EVENTS_PER_DAY = 45
 FIRMWARE_UPDATE = date(2026, 6, 15)  # edge-2 reports egress in MB from this day
 REVISION_RATE = 0.004
 HEADER = ("source", "event_id", "rev", "account", "meter", "quantity", "unit", "ts")

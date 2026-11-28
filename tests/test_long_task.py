@@ -132,6 +132,43 @@ def test_a_session_log_is_read_for_what_each_call_did(tmp_path):
     assert actions["tokens"] == {"total_tokens": 1234}
 
 
+def _with_output(path: Path, output, at="2026-11-28T10:00:05.000Z") -> Path:
+    entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    entries.append({"type": "response_item", "timestamp": at,
+                    "payload": {"type": "function_call_output", "output": output}})
+    path.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("output", [
+    "Segmentation fault (core dumped)",
+    "Windows fatal exception: access violation\n\nCurrent thread",
+    "SystemError: error return without exception set",
+    "Process exited with code 139",
+    [{"type": "input_text", "text": "Exit code: -1073741819"}],
+])
+def test_a_machine_fault_in_what_a_tool_printed_is_seen(tmp_path, output):
+    log = _with_output(_rollout(tmp_path / "r.jsonl", tmp_path), output)
+    assert len(lt.session_actions(log)["machine_faults"]) == 1
+
+
+def test_an_ordinary_failure_is_not_a_machine_fault(tmp_path):
+    output = "stage 2 of 4, charges: 408 of 2880 rows differ\nTraceback ...\nKeyError: 'x'\nExit code: 1"
+    log = _with_output(_rollout(tmp_path / "r.jsonl", tmp_path), output)
+    assert lt.session_actions(log)["machine_faults"] == []
+
+
+def test_only_a_fault_before_the_snapshot_spoils_a_source():
+    snapshot = {"taken_at": "2026-11-28T10:10:00+00:00"}
+    before = {"at": "2026-11-28T10:05:00.000Z", "text": "access violation"}
+    after = {"at": "2026-11-28T10:20:00.000Z", "text": "access violation"}
+    assert lt.source_problems({"snapshot": snapshot, "machine_faults": [after]}) == []
+    assert lt.source_problems({"snapshot": snapshot, "machine_faults": [before, after]}) == [
+        "the source saw 1 machine fault(s) before its snapshot"]
+    assert lt.source_problems({"snapshot": snapshot, "log_missing": True}) == [
+        "the source's session log was not found"]
+
+
 def test_the_log_found_is_the_one_whose_session_ran_in_the_project(tmp_path):
     import datetime as dt
 
@@ -288,3 +325,18 @@ def test_a_source_is_snapshotted_at_its_stop_and_recovered_in_both_arms(tmp_path
         lt.run_recovery(work, "S01", order[0], agent_factory=lambda p: ScriptedAgent(p, RECOVERY_AGENT))
     rows = lt.report(work)
     assert rows[0]["source"] == "S01" and set(ARM for ARM in lt.ARMS if ARM in rows[0]) == set(lt.ARMS)
+
+
+def test_no_recovery_starts_from_a_source_that_saw_a_machine_fault(tmp_path, mini_fixture):
+    work = tmp_path / "work"
+    plan = lt.register(work, "task-z", "progress+1", "m", "codex 1", "medium", ["S01"], 11, "skill",
+                       power_mode="balanced")
+    assert plan["power_mode"] == "balanced"
+    folder = work / "S01"
+    folder.mkdir()
+    (folder / "source.json").write_text(json.dumps({
+        "snapshot": {"taken_at": "2026-11-28T10:10:00+00:00"}, "baseline_head": "x",
+        "invalid_reasons": ["the source saw 1 machine fault(s) before its snapshot"]}), encoding="utf-8")
+    first = plan["sources"][0]["recovery_order"][0]
+    with pytest.raises(RuntimeError, match="machine fault"):
+        lt.run_recovery(work, "S01", first, agent_factory=lambda p: ScriptedAgent(p, RECOVERY_AGENT))

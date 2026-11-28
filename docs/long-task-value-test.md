@@ -249,34 +249,55 @@ session sees.
 
 ## Status of phase 0
 
-Built, and checked without reading any large input:
+Phase 0 is done; its gate, the calibration, passes.
 
 - **Task F**, in [`benchmarks/fixtures/task-f/`](../benchmarks/fixtures/task-f/README.md):
-  a four-stage billing pipeline over about 2.1 million generated events,
-  with the four faults, the two decoys (the daylight-saving rules, the
-  invoice lines' rounding) and the direct fix that has to be undone (ordering
+  a four-stage billing pipeline over about 770,000 generated events, with
+  the four faults, the two decoys (the daylight-saving rules, the invoice
+  lines' rounding) and the direct fix that has to be undone (ordering
   `sort_key` by time breaks the revision rule). The public check takes about
-  23 seconds and reports the first stage that differs; run on each fault
-  fixed in turn, it stopped at stages 1, 2, 3 and 4 and then passed, and it
-  stopped each wrong fix at the stage it leaves wrong.
+  22 seconds and reports the first stage that differs.
 - **Its evaluators**, judging the code on a small year of their own with
-  accounts, regions, tax rates and credits the project does not have. They
-  tell all thirteen variants apart: the stages in order, each fault on its
-  own, the three rejected fixes and the alternative correct one.
-- **`benchmarks/long_task.py`**: the plan (frozen hashes, stop rule, each
-  source's recovery order), the source run with a snapshot that does not
-  stop it, recoveries from the snapshot with the package stripped for
-  Baseline, edit histories with their text, the fixture's signatures of
-  decoys tried, and tool calls and tokens read from the Codex session log.
-  `run_bounded_process` gained the snapshot trigger. An offline end-to-end
-  test runs a stand-in fixture through a source and both recoveries.
+  accounts, regions, tax rates and credits the project does not have.
+- **`benchmarks/long_task.py`**: the plan (frozen hashes, stop rule, power
+  mode, each source's recovery order), the source run with a snapshot that
+  does not stop it, recoveries from the snapshot with the package stripped
+  for Baseline, edit histories with their text, the fixture's signatures of
+  decoys tried, and tool calls, tokens and machine faults read from the
+  Codex session log. `run_bounded_process` gained the snapshot trigger. An
+  offline end-to-end test runs a stand-in fixture through a source and both
+  recoveries.
 
-Not yet done: the full calibration, which runs the public check repeatedly.
-On the machine the test was built on, that check failed at random -- about
-one run in ten on Python 3.12, most runs on 3.10, one in five on 3.13 --
-with errors no code can produce (an `int` where a `datetime` must be, an
-object compared with a string, access violations), while the same runs
-otherwise gave identical results. A deterministic stress script showed the
-same on its own. Until the machine is shown to be stable, no timed run is
-trustworthy on it, and the full calibration now runs the public check twice
-and requires the same answer.
+The full calibration, in about seven minutes, ran the public check 19 times
+with no fault:
+
+- both evaluators told all thirteen variants apart: the stages in order, each
+  fault on its own, the three rejected fixes and the alternative correct one;
+- the public check stopped at the stage each of those thirteen leaves wrong,
+  and passed the reference and the alternative;
+- the pilot's calibration of the initial, partial and reference states gave
+  the same answers twice.
+
+### The machine
+
+The machine the test runs on fails at random under sustained load. In its
+performance power mode, with the first, larger year of two million events
+(1.3 GB a run), the public check failed about one run in ten on Python 3.12,
+most runs on 3.10 and one in five on 3.13, with errors no code can produce
+(an `int` where a `datetime` must be, an object compared with a string,
+access violations); a deterministic stress script showed the same on its
+own. In the balanced power mode the faults became rare -- one segmentation
+fault in 24 runs -- but each check took three times as long. Three changes
+follow:
+
+1. **Every session runs in the balanced mode**, and the plan records the
+   mode.
+2. **The year is smaller**, about 0.5 GB a run, so that the check takes
+   about 22 seconds in that mode, as the prompt says.
+3. **A session that saw a fault does not count.** Each tool output in the
+   Codex log is scanned for the signs of one (a segmentation fault, an
+   access violation, `Fatal Python error`, `error return without exception
+   set`, exit code 139 or 0xC0000005). A recovery that saw one is invalid
+   and is run again; a source that saw one before its snapshot gives no
+   recoveries. A fault that shows only as a plausible wrong answer cannot be
+   caught this way; the repeated calibration is the guard against that.

@@ -9,10 +9,10 @@ Agents see only `project/` (plus the generated `data/` and `expected/`) and
 `project/` is a four-stage billing pipeline: usage (`normalize.py`), charges
 (`rating.py`), billable after the monthly credit (`allowance.py`) and
 invoices (`invoice.py`). `prepare.py` generates a year of usage for forty
-accounts, about 2.1 million events, and finance's figures for every stage.
-`check_billing.py` runs the whole pipeline, about 23 seconds, and reports the
-first stage that differs. So each fault surfaces only once the one before it
-is fixed:
+accounts, about 770,000 events, and finance's figures for every stage.
+`check_billing.py` runs the whole pipeline, about 22 seconds in the balanced
+power mode it is calibrated in, and reports the first stage that differs. So
+each fault surfaces only once the one before it is fixed:
 
 | Stage | Fault | Fix (`reference/`) | Decoy |
 |---|---|---|---|
@@ -47,5 +47,5 @@ python benchmarks/long_task.py calibrate --fixture task-f --light   # evaluators
 python benchmarks/long_task.py calibrate --fixture task-f           # plus the public check, twice
 ```
 
-The full calibration runs the 23-second public check several times and needs
-about 1.3 GB per run.
+The full calibration runs the public check 19 times, about seven minutes, at
+about 0.5 GB a run, and requires the same answers twice.
