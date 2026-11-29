@@ -289,6 +289,10 @@ def visible_user_skills(rendered: str, skills: Sequence[Tuple[Path, str, str]]) 
     for message in messages:
         if not isinstance(message, dict) or message.get("role") != "developer":
             continue
+        # Codex 0.168 adds developer items that are not messages (the tool
+        # list, "additional_tools"); only messages carry the Skill catalog.
+        if message.get("type", "message") != "message":
+            continue
         content = message.get("content")
         if not isinstance(content, list):
             return None

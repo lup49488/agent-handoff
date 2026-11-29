@@ -65,6 +65,18 @@ class RecoveryPilotBoundaryTests(unittest.TestCase):
         self.assertEqual(pilot.visible_user_skills(bare_name, skills), [])
         self.assertIsNone(pilot.visible_user_skills("not json", skills))
 
+    def test_skill_preflight_skips_developer_items_that_are_not_messages(self):
+        # Codex 0.168 puts the tool list first, as a developer item with no content.
+        skills = [(Path("skill/SKILL.md"), "agent-handoff", "do checkpoint work")]
+        rendered = json.dumps([
+            {"type": "additional_tools", "role": "developer", "tools": []},
+            {"type": "message", "role": "developer",
+             "content": [{"type": "input_text", "text": "Skills: agent-handoff - do checkpoint work"}]},
+        ])
+        self.assertEqual(pilot.visible_user_skills(rendered, skills), ["agent-handoff"])
+        malformed = json.dumps([{"type": "message", "role": "developer", "tools": []}])
+        self.assertIsNone(pilot.visible_user_skills(malformed, skills))
+
     def test_interrupt_outcomes_cover_early_completion_and_no_progress(self):
         self.assertEqual(pilot.interrupt_outcome(False, True), "completed_before_interruption")
         self.assertEqual(pilot.interrupt_outcome(True, False), "progress_at_interruption")
