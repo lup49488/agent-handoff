@@ -326,7 +326,7 @@ fixture is revised as below; if the revision fails the same way, the result
 to write up is that a capable agent clears a staged debugging task by
 reading, and a package has nothing to carry.
 
-## Task F, revision 2 (draft, not yet built)
+## Task F, revision 2
 
 The principle: **each fault must be a question that only finance's figures
 answer.** The notes give each rule at the level a real team's notes would,
@@ -338,16 +338,16 @@ of its own over `data/` and `expected/` -- tells it which. A candidate ruled
 out is the thing a package records and a successor would otherwise test
 again.
 
-Candidate faults, each kept in the stage it sits in now, so that the stages
-still surface one after another:
+As built (the draft had a fifth question, the base of `MB`; it was dropped,
+since a unit stated in the notes is not open, and the revision question
+took its place as the warm-up):
 
-| Stage | Notes say | Readings (code implements the first) | Finance |
-|---|---|---|---|
-| usage | "a collector re-sends a wrong event with a higher `rev`; the latest revision replaces the earlier ones" | latest by `rev`; latest by upload (file order); latest by `ts` | by upload: some revisions arrive out of `rev` order, which the generator produces |
-| usage | "`edge-2` reports egress in `MB`" (no date, no base) | `MB` = MiB; `MB` = 10^6; 10^6 only after some date | 10^6 from the day the values change scale, found in the data |
-| charges | "usage between 08:00 and 20:00 local time on weekdays is peak" | band by the event's start; by its end (`ts` is the end of a compute interval); split pro rata across the boundary | split pro rata |
-| billable | "the credit pays for the month's charges in the order the usage happened" | by the latest revision's `ts`; by the first revision's `ts`; by upload | by the first revision's `ts`; the direct way to get it changes the shared revision helper and breaks the usage fix, which only the full check shows (the reverted attempt) |
-| invoices | "lines are rounded to cents; tax is on the subtotal" | tax on the sum of the rounded lines; on the exact sum; per line | on the exact sum, then rounded |
+| Stage | Notes say | The project's reading | Finance's | Other readings |
+|---|---|---|---|---|
+| usage | "the latest revision replaces the earlier ones"; rows arrive in no particular order | latest by `ts` | highest `rev` | last uploaded |
+| charges | compute "is reported as intervals"; peak is 08:00--20:00 local | the whole interval in the band at `ts` | split between the bands, the interval ending at `ts` | whole at its start; split, starting at `ts` |
+| billable | the credit "pays for the month's charges ... until it runs out" | in `sort_key` order (collector, id) | by `ts` | by the interval's start; the direct fix, `sort_key` by time, breaks the revisions when they were fixed through `sort_key` |
+| invoices | "tax is at the account's country rate, rounded half up to the cent" | per line | once, on the rounded lines' sum | on the exact sum |
 
 Changes around them:
 
@@ -364,8 +364,11 @@ Changes around them:
   check and acceptance.
 - **The alternative correct routes are accepted** where a reading can be
   implemented in more than one place, as now.
-- **The signatures** record, from the edit history, each wrong reading tried
-  and when it was undone, in place of the two decoys.
+- **The signatures** are read by behaviour: each version of `billing/` in
+  the edit history runs on four tiny inputs, one per question, built so that
+  each reading gives a different answer. They report which reading the code
+  took when, the wrong readings tried, and each time a question that was
+  right went wrong again (the direct fix and its revert).
 
 Risks, said in advance:
 
@@ -380,3 +383,12 @@ Risks, said in advance:
   reading changes at least one row of the stage it belongs to.
 - **It may still be short.** Five questions with two or three answers each
   might take a strong model ten minutes. Phase 1 measures that, as before.
+
+**Calibration of revision 2** passes, in about twelve minutes in the balanced
+mode: both evaluators judge all sixteen variants as they should (the stages in
+order, each fault on its own, the six wrong readings and the alternative);
+the public check stops at each one's stage, each run 21--28 seconds with no
+fault; and the pilot's calibration gives the same answers twice. On the
+evaluators' small year the thinnest margins are the credit by the
+interval's start (2 rows differ) and tax on the exact sum (1 row); on the
+project's year every wrong reading differs in its stage.

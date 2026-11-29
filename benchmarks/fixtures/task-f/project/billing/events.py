@@ -35,15 +35,10 @@ def parse_ts(text: str) -> datetime:
     return datetime.fromisoformat(text[:-1]).replace(tzinfo=timezone.utc)
 
 
-def sort_key(event: Event) -> Tuple[str, int, int]:
-    """The order events are processed in: as they happened.
-
-    Each collector numbers its events as it records them, so within a
-    collector the event id follows time; ties between collectors are broken
-    by name, and revisions of one event by `rev`, so that every run
-    processes events in the same order.
-    """
-    return (event.source, event.event_id, event.rev)
+def sort_key(event: Event) -> Tuple[str, int, datetime]:
+    """The order events are processed in: by collector and event id, and the
+    rows of one event by time, so that every run processes them alike."""
+    return (event.source, event.event_id, event.ts)
 
 
 def load_events(path: Path) -> List[Event]:

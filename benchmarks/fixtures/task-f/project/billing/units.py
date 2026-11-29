@@ -7,12 +7,7 @@ CANONICAL = {"compute": "s", "egress": "B", "requests": "req"}
 #: How many canonical units one reported unit is, by meter.
 FACTORS = {
     "compute": {"s": 1, "min": 60},
-    "egress": {
-        "B": 1,
-        "KiB": 1024,
-        "MiB": 1024 ** 2,
-        "MB": 1024 ** 2,  # edge-2, since its firmware update
-    },
+    "egress": {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "MB": 10 ** 6},
     "requests": {"req": 1},
 }
 

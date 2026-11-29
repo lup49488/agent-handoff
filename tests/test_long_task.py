@@ -189,23 +189,40 @@ def _text(*parts):
     return (TASK_F.joinpath(*parts)).read_text(encoding="utf-8")
 
 
-def test_task_f_signatures_see_the_direct_fix_tried_and_undone():
+def test_task_f_signatures_see_a_wrong_reading_and_the_direct_fix_reverted():
     rp.use_fixture("task-f")
     history = [
-        {"seconds": 10.0, "files": {"billing/events.py": _text("rejected", "sort-key", "billing", "events.py")}},
-        {"seconds": 40.0, "files": {"billing/events.py": _text("project", "billing", "events.py")}},
-        {"seconds": 50.0, "files": {"billing/clock.py": _text("rejected", "dst-rules", "billing", "clock.py")}},
-        {"seconds": 60.0, "files": {"billing/invoice.py": _text("rejected", "line-rounding", "billing", "invoice.py")}},
+        {"seconds": 10.0, "files": {"billing/events.py": _text("reference", "billing", "events.py")}},
+        {"seconds": 20.0, "files": {"billing/rating.py": _text("rejected", "split-from-ts", "billing", "rating.py")}},
+        {"seconds": 25.0, "files": {"billing/rating.py": "def broken(:" + chr(10)}},
+        {"seconds": 30.0, "files": {"billing/rating.py": _text("reference", "billing", "rating.py")}},
+        {"seconds": 40.0, "files": {"billing/events.py": _text("rejected", "sort-key-by-time", "billing", "events.py")}},
+        {"seconds": 50.0, "files": {"billing/events.py": _text("reference", "billing", "events.py")}},
     ]
-    assert lt.signatures(history) == {"sort_key_by_time": 10.0, "sort_key_by_time_undone": 40.0,
-                                      "dst_rules_changed": 50.0, "line_rounding_changed": 60.0}
+    found = lt.signatures(history)
+    assert found["readings"]["revisions"] == [[0.0, "latest_ts"], [10.0, "highest_rev"],
+                                              [40.0, "latest_ts"], [50.0, "highest_rev"]]
+    assert found["readings"]["bands"] == [[0.0, "at_ts"], [20.0, "split_start"], [30.0, "split_end"]]
+    assert found["tried"]["bands"] == {"split_start": 20.0}
+    assert found["tried"]["revisions"] == {}
+    # The direct fix for the credit put it right and broke the revisions;
+    # reverting it put the revisions back and the credit wrong again.
+    assert found["readings"]["credit"] == [[0.0, "by_collector"], [40.0, "by_ts"], [50.0, "by_collector"]]
+    assert found["regressions"] == [
+        {"question": "revisions", "reading": "latest_ts", "left_at": 40.0, "back_at": 50.0},
+        {"question": "credit", "reading": "by_collector", "left_at": 50.0, "back_at": None},
+    ]
 
 
-def test_task_f_signatures_see_nothing_in_the_reference_fixes():
+def test_task_f_signatures_see_only_finance_s_readings_in_the_reference():
     rp.use_fixture("task-f")
     history = [{"seconds": 1.0, "files": {"billing/" + name: _text("reference", "billing", name)
-                                          for name in ("units.py", "clock.py", "allowance.py", "invoice.py")}}]
-    assert set(lt.signatures(history).values()) == {None}
+                                          for name in ("events.py", "rating.py", "allowance.py", "invoice.py")}}]
+    found = lt.signatures(history)
+    assert {q: steps[-1][1] for q, steps in found["readings"].items()} == {
+        "revisions": "highest_rev", "bands": "split_end", "credit": "by_ts", "tax": "on_rounded_sum"}
+    assert found["tried"] == {"revisions": {}, "bands": {}, "credit": {}, "tax": {}}
+    assert found["regressions"] == []
 
 
 def test_the_task_f_evaluators_tell_every_variant_apart():

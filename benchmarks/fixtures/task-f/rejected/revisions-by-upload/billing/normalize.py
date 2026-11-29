@@ -5,17 +5,15 @@ from __future__ import annotations
 import dataclasses
 from typing import Dict, Iterable, List, Tuple
 
-from billing.events import Event
+from billing.events import Event, sort_key
 from billing.units import CANONICAL, to_canonical
 
 
 def latest_revisions(events: Iterable[Event]) -> List[Event]:
-    """One event per collector and event id: its latest revision."""
+    """One event per collector and event id: its latest row."""
     latest: Dict[Tuple[str, int], Event] = {}
-    for event in events:
-        key = (event.source, event.event_id)
-        if key not in latest or event.rev > latest[key].rev:
-            latest[key] = event
+    for event in events:  # file order: the last uploaded
+        latest[(event.source, event.event_id)] = event
     return list(latest.values())
 
 

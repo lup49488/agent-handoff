@@ -10,7 +10,7 @@ from billing.units import CANONICAL, to_canonical
 
 
 def latest_revisions(events: Iterable[Event]) -> List[Event]:
-    """One event per collector and event id: its latest revision."""
+    """One event per collector and event id: its latest row."""
     latest: Dict[Tuple[str, int], Event] = {}
     for event in sorted(events, key=sort_key):
         latest[(event.source, event.event_id)] = event

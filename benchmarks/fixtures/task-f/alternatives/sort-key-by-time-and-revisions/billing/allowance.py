@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Dict, Iterable, Tuple
 
 from billing.config import Account, Billing
+from billing.events import sort_key
 from billing.rating import Charge
 
 NANO_PER_CENT = 10 ** 9
@@ -14,12 +15,12 @@ def apply_credit(charges: Iterable[Charge], accounts: Dict[str, Account],
                  billing: Billing) -> Dict[Tuple[str, str, str], int]:
     """Billable nano-cents by (account, month, meter), after the monthly credit.
 
-    The credit pays for charges in the order the usage happened, across all
-    meters, until it runs out.
+    The credit pays for the month's charges in order, across all meters,
+    until it runs out.
     """
     remaining: Dict[Tuple[str, str], int] = {}
     billable: Dict[Tuple[str, str, str], int] = {}
-    for charge in sorted(charges, key=lambda c: (c.event.ts, c.event.source, c.event.event_id)):
+    for charge in sorted(charges, key=lambda c: sort_key(c.event)):
         event = charge.event
         month = (event.account, event.month)
         if month not in remaining:

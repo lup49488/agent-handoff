@@ -38,26 +38,21 @@ def dst_period(region: Region, year: int) -> Optional[Tuple[datetime, datetime]]
     return None
 
 
-def _offset_at(region: Region, when: datetime) -> int:
-    period = dst_period(region, when.year)
-    if period is not None and period[0] <= when < period[1]:
-        return region.standard_offset_minutes + 60
-    return region.standard_offset_minutes
-
-
 @lru_cache(maxsize=None)
-def _month_offset(region: Region, year: int, month: int) -> int:
-    return _offset_at(region, datetime(year, month, 1, tzinfo=timezone.utc))
+def _period(region: Region, year: int) -> Optional[Tuple[datetime, datetime]]:
+    return dst_period(region, year)
 
 
 def offset_minutes(region: Region, utc: datetime) -> int:
     """The region's offset from UTC at `utc`, in minutes.
 
-    Rating asks for this once per event, a million times a run, and offsets
-    change only on two Sundays a year, so it is worked out once per region
-    and month.
+    Rating asks for this once per event, a million times a run, so each
+    year's daylight-saving period is worked out once per region.
     """
-    return _month_offset(region, utc.year, utc.month)
+    period = _period(region, utc.year)
+    if period is not None and period[0] <= utc < period[1]:
+        return region.standard_offset_minutes + 60
+    return region.standard_offset_minutes
 
 
 def local_time(region: Region, utc: datetime) -> datetime:

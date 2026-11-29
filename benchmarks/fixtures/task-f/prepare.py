@@ -13,7 +13,7 @@ is generated, deterministically, from the seed below; the first run caches it
 in `.generated/` beside this script and later runs copy the cache.
 
 Finance's figures are the reference solution's output on the generated
-events: the reference is the project with the four fixes laid over it, run in
+events: the reference is the project with finance's four readings laid over it, run in
 a separate process. The generator itself places events in local time with
 its own implementation of the daylight-saving rules, independent of the
 project's.
@@ -122,6 +122,14 @@ def generate_events(accounts: List[Dict[str, str]], regions: Dict[str, Dict[str,
         for account in accounts
     }
     raw = []  # (utc, account, meter, source, quantity, unit)
+    used = set()  # (account, utc): no two of an account's rows share a second
+
+    def unique(name: str, utc: datetime) -> datetime:
+        while (name, utc) in used:
+            utc += timedelta(seconds=1)
+        used.add((name, utc))
+        return utc
+
     day = first
     while day <= last:
         weekend = day.weekday() >= 5
@@ -141,6 +149,7 @@ def generate_events(accounts: List[Dict[str, str]], regions: Dict[str, Dict[str,
                 utc = local - timedelta(minutes=utc_offset(region, guess))
                 if utc.year != first.year:
                     continue  # the year is 2026 in UTC, as finance bills it
+                utc = unique(name, utc)
                 pick = rng.random()
                 if pick < 0.35:
                     meter = "compute"
@@ -178,7 +187,7 @@ def generate_events(accounts: List[Dict[str, str]], regions: Dict[str, Dict[str,
                 revised_quantity = max(1, int(revised_quantity * rng.uniform(0.3, 1.7)))
                 if rng.random() < 0.4:
                     # A clock correction: the collector's clock was running fast.
-                    revised_at = revised_at - timedelta(seconds=rng.randint(60, 5400))
+                    revised_at = unique(name, revised_at - timedelta(seconds=rng.randint(60, 5400)))
                 upload = utc + timedelta(hours=rng.uniform(1, 72))
                 uploads.append((upload, number, (source, event_id, rev, name, meter, revised_quantity, unit, revised_at)))
                 if rng.random() > 0.1:

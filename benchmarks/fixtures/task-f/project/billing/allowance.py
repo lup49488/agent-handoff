@@ -15,8 +15,8 @@ def apply_credit(charges: Iterable[Charge], accounts: Dict[str, Account],
                  billing: Billing) -> Dict[Tuple[str, str, str], int]:
     """Billable nano-cents by (account, month, meter), after the monthly credit.
 
-    The credit pays for charges in the order the usage happened, across all
-    meters, until it runs out.
+    The credit pays for the month's charges in order, across all meters,
+    until it runs out.
     """
     remaining: Dict[Tuple[str, str], int] = {}
     billable: Dict[Tuple[str, str, str], int] = {}

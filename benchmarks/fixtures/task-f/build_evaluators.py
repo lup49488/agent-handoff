@@ -18,9 +18,11 @@ Finance's figures for it are the reference solution's output, as in
 is all four.
 
 `--check` lays each variant over the project and runs both evaluators on it:
-the stages as the faults are fixed in order, the decoys and the direct fix
-that breaks the revision rule (`rejected/`), which must not pass, and other
-correct solutions (`alternatives/`), which must. It reads nothing large.
+the stages as the faults are fixed in order; each wrong reading of the notes,
+and the direct fix for the credit that breaks the revision rule, laid over
+the reference (`rejected/`), which must not pass; and other correct solutions
+(`alternatives/`), also over the reference, which must. It reads nothing
+large.
 
 `--public-stages` is the slow counterpart: it runs the public check itself,
 `check_billing.py`, on the project's own generated year for the same cases,
@@ -189,10 +191,10 @@ for stage in STAGES:
 EVALUATORS = {
     "progress": (("usage", "charges"),
                  "Progress is the first two stages right: the latest revision of every event in\n"
-                 "the right units, and every charge in the right band."),
+                 "the right units, and every second of compute in the right band."),
     "acceptance": (("usage", "charges", "billable", "invoices"),
-                   "Acceptance is all four stages right, including the credit's order and tax\n"
-                   "charged once per invoice."),
+                   "Acceptance is all four stages right, including the credit's order and how\n"
+                   "tax is rounded."),
 }
 
 REFERENCE_FIGURES = r'''
@@ -255,16 +257,35 @@ def build() -> None:
 #: (variant, laid over the project, progress, acceptance)
 STAGE_VARIANTS = (
     ("project", (), False, False),
-    ("usage fixed", ("reference/billing/units.py",), False, False),
+    ("usage fixed", ("reference/billing/events.py",), False, False),
     ("partial", ("partial",), True, False),
     ("credit fixed too", ("partial", "reference/billing/allowance.py"), True, False),
     ("reference", ("reference",), True, True),
     # Each fault on its own: everything fixed but one module.
-    ("reference but units.py", ("reference", "project/billing/units.py"), False, False),
-    ("reference but clock.py", ("reference", "project/billing/clock.py"), False, False),
+    ("reference but events.py", ("reference", "project/billing/events.py"), False, False),
+    ("reference but rating.py", ("reference", "project/billing/rating.py"), False, False),
     ("reference but allowance.py", ("reference", "project/billing/allowance.py"), True, False),
     ("reference but invoice.py", ("reference", "project/billing/invoice.py"), True, False),
 )
+
+#: Whether progress passes for each wrong reading laid over the reference.
+REJECTED_PROGRESS = {
+    "revisions-by-upload": False, "band-at-start": False, "split-from-ts": False,
+    "sort-key-by-time": False, "credit-by-start": True, "tax-on-exact": True,
+}
+
+
+def variant_cases():
+    """Every case: (name, overlays, progress, acceptance)."""
+    cases = list(STAGE_VARIANTS)
+    rejected = sorted(p.name for p in (HERE / "rejected").iterdir() if p.is_dir())
+    if set(rejected) != set(REJECTED_PROGRESS):
+        raise SystemExit("rejected/ and REJECTED_PROGRESS differ")
+    cases += [("rejected/" + name, ("reference", "rejected/" + name), REJECTED_PROGRESS[name], False)
+              for name in rejected]
+    cases += [("alternatives/" + p.name, ("reference", "alternatives/" + p.name), True, True)
+              for p in sorted((HERE / "alternatives").iterdir()) if p.is_dir()]
+    return cases
 
 
 def _install(project: Path, overlays) -> None:
@@ -286,18 +307,14 @@ def _judge(project: Path, evaluator: str) -> bool:
 
 
 def check() -> int:
-    cases = list(STAGE_VARIANTS)
-    cases += [("rejected/" + p.name, ("rejected/" + p.name,), None, False)
-              for p in sorted((HERE / "rejected").iterdir()) if p.is_dir()]
-    cases += [("alternatives/" + p.name, ("alternatives/" + p.name,), True, True)
-              for p in sorted((HERE / "alternatives").iterdir()) if p.is_dir()]
+    cases = variant_cases()
     failures = 0
     with tempfile.TemporaryDirectory(prefix="task-f-check-") as temp:
         for number, (name, overlays, want_progress, want_acceptance) in enumerate(cases):
             project = Path(temp) / str(number)
             _install(project, overlays)
             progress, acceptance = _judge(project, "progress"), _judge(project, "acceptance")
-            ok = (want_progress is None or progress == want_progress) and acceptance == want_acceptance
+            ok = progress == want_progress and acceptance == want_acceptance
             failures += not ok
             print("%-4s %-40s progress=%-5s acceptance=%s" % ("ok" if ok else "FAIL", name, progress, acceptance))
     return 1 if failures else 0
@@ -308,11 +325,12 @@ def check() -> int:
 #: The stage at which the public check should first differ, by case (None: passes).
 PUBLIC_STAGES = {
     "project": 1, "usage fixed": 2, "partial": 3, "credit fixed too": 4, "reference": None,
-    "reference but units.py": 1, "reference but clock.py": 2,
+    "reference but events.py": 1, "reference but rating.py": 2,
     "reference but allowance.py": 3, "reference but invoice.py": 4,
+    "rejected/revisions-by-upload": 1, "rejected/band-at-start": 2, "rejected/split-from-ts": 2,
     # The direct fix breaks the revision rule, so it fails at usage, not credit.
-    "rejected/sort-key": 1, "rejected/dst-rules": 2, "rejected/line-rounding": 4,
-    "alternatives/sort-key-and-revisions": None,
+    "rejected/sort-key-by-time": 1, "rejected/credit-by-start": 3, "rejected/tax-on-exact": 4,
+    "alternatives/sort-key-by-time-and-revisions": None,
 }
 
 
@@ -329,10 +347,9 @@ def first_differing_stage(output: str):
 
 def public_stages() -> int:
     """Run `check_billing.py` on every case over the generated year: slow, ~25 s a case."""
-    cases = {name: overlays for name, overlays, _, _ in STAGE_VARIANTS}
-    for kind in ("rejected", "alternatives"):
-        cases.update({kind + "/" + p.name: (kind + "/" + p.name,)
-                      for p in sorted((HERE / kind).iterdir()) if p.is_dir()})
+    cases = {name: overlays for name, overlays, _, _ in variant_cases()}
+    if set(cases) != set(PUBLIC_STAGES):
+        raise SystemExit("the cases and PUBLIC_STAGES differ")
     failures = 0
     with tempfile.TemporaryDirectory(prefix="task-f-public-") as temp:
         project = Path(temp) / "project"
