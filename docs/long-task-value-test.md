@@ -301,3 +301,82 @@ follow:
    and is run again; a source that saw one before its snapshot gives no
    recoveries. A fault that shows only as a plausible wrong answer cannot be
    caught this way; the repeated calibration is the guard against that.
+
+## Phase 1, first attempt: no window
+
+Source `s1` (Codex 0.168.0, `gpt-6.2-sol`, medium effort, balanced power
+mode) passed acceptance **90 seconds** after it started; the session ended
+at 132 seconds. It read all of `billing/`, `NOTES.md` and the check, ran the
+check once (stage 1 differs), and wrote its first checkpoint, naming all
+four faults, before changing anything. It then fixed all four in one patch;
+for the third it took the alternative correct route (`sort_key` by time,
+with revision selection kept apart from the credit order). It touched
+neither decoy, ran the passing check once, and used 414,000 tokens, almost
+all of them cached. No machine fault; the session is valid.
+
+The gate needs 15 minutes, so it fails, and by far enough that `s2` was not
+run. The design assumed that a fault is found by running the check, and so
+that each one waits for the one before it. It is not: `NOTES.md` states
+every rule exactly, each fault is a place where the code visibly disagrees
+with a rule, and reading the two side by side finds all four at once.
+Sequencing, the slow check and the decoys never came into play.
+
+That is the first of the two attempts the gate allows. Before the second the
+fixture is revised as below; if the revision fails the same way, the result
+to write up is that a capable agent clears a staged debugging task by
+reading, and a package has nothing to carry.
+
+## Task F, revision 2 (draft, not yet built)
+
+The principle: **each fault must be a question that only finance's figures
+answer.** The notes give each rule at the level a real team's notes would,
+and at each faulty point the wording admits two or three readings. The code
+implements one of them, cleanly and without comments that point anywhere.
+Finance's figures match exactly one. Reading tells a session where to look
+and what the candidates are; only an experiment -- a full check, or a script
+of its own over `data/` and `expected/` -- tells it which. A candidate ruled
+out is the thing a package records and a successor would otherwise test
+again.
+
+Candidate faults, each kept in the stage it sits in now, so that the stages
+still surface one after another:
+
+| Stage | Notes say | Readings (code implements the first) | Finance |
+|---|---|---|---|
+| usage | "a collector re-sends a wrong event with a higher `rev`; the latest revision replaces the earlier ones" | latest by `rev`; latest by upload (file order); latest by `ts` | by upload: some revisions arrive out of `rev` order, which the generator produces |
+| usage | "`edge-2` reports egress in `MB`" (no date, no base) | `MB` = MiB; `MB` = 10^6; 10^6 only after some date | 10^6 from the day the values change scale, found in the data |
+| charges | "usage between 08:00 and 20:00 local time on weekdays is peak" | band by the event's start; by its end (`ts` is the end of a compute interval); split pro rata across the boundary | split pro rata |
+| billable | "the credit pays for the month's charges in the order the usage happened" | by the latest revision's `ts`; by the first revision's `ts`; by upload | by the first revision's `ts`; the direct way to get it changes the shared revision helper and breaks the usage fix, which only the full check shows (the reverted attempt) |
+| invoices | "lines are rounded to cents; tax is on the subtotal" | tax on the sum of the rounded lines; on the exact sum; per line | on the exact sum, then rounded |
+
+Changes around them:
+
+- **No hints in the code.** Comments such as "edge-2, since its firmware
+  update" go; each function documents what it does, not what the notes say.
+- **The check stays as it is**, the first stage that differs and up to
+  twelve rows. Rows localise a fault (an account, a month, a meter) but do
+  not choose between the readings.
+- **The generator makes every reading distinguishable**, both in the year
+  the project gets and in the evaluators' own year: out-of-order revisions,
+  compute intervals that cross 08:00 and 20:00, credits that run out
+  mid-interval, subtotals where the rounding choices differ. Calibration adds
+  one rejected variant per wrong reading, so each must fail both the public
+  check and acceptance.
+- **The alternative correct routes are accepted** where a reading can be
+  implemented in more than one place, as now.
+- **The signatures** record, from the edit history, each wrong reading tried
+  and when it was undone, in place of the two decoys.
+
+Risks, said in advance:
+
+- **A session can test a reading in seconds** with its own script on one
+  account, rather than with the 22-second check. That is still an
+  experiment whose result the repository does not show, and it costs tokens
+  and turns; the measures already count them. What it weakens is the
+  wall-clock saving, so the decision rule's time criterion may be harder to
+  meet than its "repeats a ruled-out experiment" criterion.
+- **Unfairness.** If a reading is not decidable from the data, the task is a
+  guess, not a debugging task. The calibration has to show that each wrong
+  reading changes at least one row of the stage it belongs to.
+- **It may still be short.** Five questions with two or three answers each
+  might take a strong model ten minutes. Phase 1 measures that, as before.
