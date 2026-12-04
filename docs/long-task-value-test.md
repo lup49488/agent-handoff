@@ -4,8 +4,10 @@ The recovery pilot answered "no" for short tasks: a successor re-derived in
 its first check whatever the package said, and taking the package over cost
 more than that saved ([findings](recovery-pilot-findings.md)). Its limits
 named the case it could not test: a session whose context is large and was
-built over a long time. This plan is for that test. Nothing in it has been
-run; the phases that spend quota each need a go-ahead.
+built over a long time. This plan is for that test.
+
+**Outcome (2026-12-03):** phase 1's gate failed twice and the test stopped
+there; see [the end of the test](#phase-1-second-attempt-and-the-end-of-the-test).
 
 ## The question
 
@@ -392,3 +394,70 @@ fault; and the pilot's calibration gives the same answers twice. On the
 evaluators' small year the thinnest margins are the credit by the
 interval's start (2 rows differ) and tax on the exact sum (1 row); on the
 project's year every wrong reading differs in its stage.
+
+## Phase 1, second attempt, and the end of the test
+
+Source `s3` (Codex 0.172.0, `gpt-6.2-sol`, medium effort, balanced power
+mode, revision 2 of task F) passed acceptance **172 seconds** after it
+started; the session ended at 218 seconds. No machine fault; valid.
+
+What it did:
+
+1. Read the notes, the code and the check, and ran the check: the usage
+   stage differs. It read the revision rule as "highest `rev`", fixed it, and
+   checkpointed why.
+2. Ran the check again (charges differ, compute only) and, alongside it,
+   wrote **one script of its own** that loads the pipeline's stages once and
+   scores readings against `expected/` in memory. In two runs of it, about
+   ten seconds in all, it scored:
+   - compute split forward from `ts`: 958 rows differ; split backward: 0;
+   - the credit by `ts`: 0; by each segment's start: 234; by meter: 1,260;
+   - tax per line: 63 invoices differ; on the rounded lines' sum: 0.
+3. Checkpointed exactly that -- which readings match and which were ruled
+   out, with the row counts -- implemented all three, and passed the full
+   check once.
+
+The signatures saw no wrong reading tried, because none was ever written
+into `billing/`: every wrong reading was tried and ruled out inside the
+script, and the checkpoint is the only place they survive.
+
+**The gate fails a second time** (15 minutes needed; 3), so, as the plan
+says, the test stops here and `s4` was not run.
+
+### What the two attempts show
+
+- **The package recorded the right things.** `s3`'s checkpoints are the
+  content this plan was built to reward: readings ruled out by experiment,
+  with their evidence, and the decision taken. A successor given them would
+  not need to test those readings again.
+- **But establishing them was cheap.** The fixture made each experiment
+  cost a 22-second check. The agent did not pay that: it loaded the data
+  once and tested every candidate in memory, at about a second each. What
+  the package saves a successor is that minute, less the cost of reading
+  and trusting it -- the pilot's finding again, at a larger scale.
+- **A fixture cannot easily make experiments expensive.** In the first
+  version the faults were visible by reading; in the second they needed
+  experiments, and the agent made the experiments cheap. Anything local and
+  deterministic -- the kind of task a benchmark can ship -- invites the same
+  move. Where experiments are expensive by nature (a long build, a deploy,
+  an external system, a flaky or slow environment, a person to ask), the
+  argument for a package is stronger, and this harness cannot stage that.
+
+### The answer to the question
+
+> When a long coding task is interrupted after its session has learned things
+> that are expensive to learn again and that the repository does not show,
+> does the package make the task cheaper to finish?
+
+Not tested, because in two honest attempts the situation did not arise: a
+capable agent finished a deliberately staged debugging task in two to three
+minutes, and turned each slow experiment into a fast one of its own. With
+the recovery pilot's result for short tasks, the evidence is that, for
+local, deterministic coding tasks and this class of agent, there is little
+for a package to save. What the package does well -- recording ruled-out
+causes with their evidence -- is real, and it would matter where re-deriving
+them is expensive by nature, which is outside what this harness can stage.
+
+Limits: one model at one effort, one task family, two sessions. A weaker
+or cheaper model might leave a window where this one did not; that would
+be a test of a different agent, not a repair of this one.
