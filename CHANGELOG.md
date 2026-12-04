@@ -11,6 +11,16 @@ is still below 1.0, so the interface may still change.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now says what the tool is for and what it is not: it keeps an
+  interruption from costing the work, and the task goes on with the next
+  agent; it has not been shown to make that agent much faster. Two
+  experiments with Codex looked for a speed-up and found none on local
+  tasks, as the [recovery pilot](docs/recovery-pilot-findings.md) and the
+  [long-task test](docs/long-task-value-test.md) record. The Chinese README
+  is brought level with the English one, which it had fallen behind.
+
 ## [0.13.0] — 2026-11-23
 
 An agent worked with directly now tracks its work: the skill's description

@@ -11,6 +11,7 @@ repository — this hands that work to the next agent instead of starting over.
 ## Contents
 
 - [Status](#status)
+- [What it is for, and what it is not](#what-it-is-for-and-what-it-is-not)
 - [Install](#install)
 - [Quick start](#quick-start)
 - [Commands](#commands)
@@ -39,12 +40,38 @@ Verified:
   recovery, health-aware selection and session reading;
 - Codex → Claude Code and Claude Code → Codex quota handoffs have been run by
   hand against real exhaustions;
+- a repeated failure rehearsal injects twenty failovers, journal lines cut in
+  half, temp files left by unfinished writes, locks whose holder is gone and
+  agents that go silent, and checks each time that the work survives and the
+  next agent starts only on a valid package;
 - the built-in command lines for Codex and Claude Code were checked against
   installed CLIs. **Gemini, OpenCode and Pi were not** — try them on a small
   task in your own environment first, and correct them in config if they differ.
 
 Deliberately out of scope: a multi-agent platform, a planner, a web dashboard,
 remote task state, shared long-term memory.
+
+## What it is for, and what it is not
+
+What this tool does is keep an interruption from costing the work: the
+changes, the test results and the agent's own notes stay in the repository,
+and the task goes on with the next agent instead of stopping.
+
+It does not, as far as has been measured, make the next agent much faster.
+Two experiments with Codex looked for that. In the
+[recovery pilot](docs/recovery-pilot-findings.md), on short tasks, a successor
+verified the package before trusting it — as it should — and so re-derived
+what it held in its first check; taking the package over cost more than it
+saved. In the [long-task test](docs/long-task-value-test.md) the agent finished
+each task in a few minutes, too fast for a package to have anything to save:
+when the faults had to be found by experiment, it ran every experiment in one
+short script.
+
+So expect continuity, not speed: on local tasks whose findings are cheap to
+re-derive, a package mostly tells a capable successor what it would have found
+in a minute. Where findings are expensive to repeat — long builds, deploys,
+external systems, a question someone had to answer — it may save more, but
+that has not been tested.
 
 ## Install
 
