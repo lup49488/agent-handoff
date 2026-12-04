@@ -87,6 +87,39 @@ def test_a_snapshot_leaves_out_generated_inputs_and_packs_only_the_copy(tmp_path
     assert evidence["handoff_md_tracked"] is False
 
 
+def test_a_snapshot_skips_a_file_that_goes_away_mid_copy(tmp_path, monkeypatch):
+    # Git's background maintenance after a commit drops .git/objects/maintenance.lock
+    # between copytree listing a folder and copying the file.
+    project = git_project(tmp_path / "source")
+    lock = project / ".git" / "objects" / "maintenance.lock"
+    lock.write_text("", encoding="utf-8")
+    real_copy2 = lt.shutil.copy2
+
+    def copy2(src, dst, **kwargs):
+        if Path(src).name == "maintenance.lock":
+            os.remove(src)
+        return real_copy2(src, dst, **kwargs)
+
+    monkeypatch.setattr(lt.shutil, "copy2", copy2)
+    lt.take_snapshot(project, tmp_path / "snap", pack=lambda where: {})
+    assert (tmp_path / "snap" / "app.py").is_file()
+    assert not (tmp_path / "snap" / ".git" / "objects" / "maintenance.lock").exists()
+
+
+def test_a_snapshot_still_fails_on_a_file_it_cannot_copy(tmp_path, monkeypatch):
+    project = git_project(tmp_path / "source")
+    real_copy2 = lt.shutil.copy2
+
+    def copy2(src, dst, **kwargs):
+        if Path(src).name == "app.py":
+            raise PermissionError("denied")
+        return real_copy2(src, dst, **kwargs)
+
+    monkeypatch.setattr(lt.shutil, "copy2", copy2)
+    with pytest.raises(lt.shutil.Error):
+        lt.take_snapshot(project, tmp_path / "snap", pack=lambda where: {})
+
+
 def test_a_baseline_recovery_starts_without_the_package(tmp_path):
     snap = tmp_path / "snap"
     snap.mkdir()

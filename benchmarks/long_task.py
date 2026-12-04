@@ -30,6 +30,7 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import os
 import random
 import re
 import shutil
@@ -110,7 +111,14 @@ def take_snapshot(project: Path, destination: Path, pack: Callable[[Path], Dict[
             skipped += [name for name in names if name in ignore_top]
         return skipped
 
-    shutil.copytree(project, destination, ignore=ignore)
+    try:
+        shutil.copytree(project, destination, ignore=ignore, copy_function=shutil.copy2)
+    except shutil.Error as error:
+        # A file that went away mid-copy, such as a lock git's background
+        # maintenance drops after a commit, was not there to copy.
+        left = [entry for entry in error.args[0] if os.path.lexists(entry[0])]
+        if left:
+            raise shutil.Error(left) from error
     copied = round(time.monotonic() - started, 3)
     evidence: Dict[str, object] = {
         "taken_at": taken_at,
