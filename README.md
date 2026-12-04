@@ -256,9 +256,9 @@ for half its inputs the first time.
 ## Using it from an agent
 
 The CLI is the whole tool, but an agent has to know *when* to reach for it. A
-skill in `skills/agent-handoff/` carries that judgement: track substantive
-repository work, checkpoint at milestones, never launch another agent without
-being asked.
+skill in `skills/agent-handoff/` carries that judgement: track any change to a
+repository at a handful of commands per task, checkpoint when something is
+settled, never launch another agent without being asked.
 
 **Claude Code** — install the repository as a plugin, from the desktop app or
 the CLI:

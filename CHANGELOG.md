@@ -21,6 +21,17 @@ is still below 1.0, so the interface may still change.
   [long-task test](docs/long-task-value-test.md) record. The Chinese README
   is brought level with the English one, which it had fallen behind.
 
+- The skill costs fewer steps per task. Tracking now starts with the first
+  checkpoint, `handoff init` and `handoff checkpoint` in one shell command
+  before the first edit, rather than with a version check and an `init` of
+  their own; it says that a small change needs one checkpoint and one test
+  record; and it is about 30% shorter, so it costs less to read each time
+  it loads. The rules the recovery pilot found mattered are unchanged: a
+  substantive checkpoint before the first edit, a finding recorded when it
+  is settled, the first check after a fix recorded at once, and only
+  results that have been read. Reinstall the skill wherever it is
+  installed.
+
 ## [0.13.0] — 2026-11-23
 
 An agent worked with directly now tracks its work: the skill's description
