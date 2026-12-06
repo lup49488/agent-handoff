@@ -189,6 +189,37 @@ as before. `handoff switch` had the same gap. Both now hand to the first
 other agent in the chain that has not run out on the task when nothing
 comes after the source.
 
+## The shorter skill, measured with Codex
+
+The skill was then cut to cost fewer steps: no separate version check,
+`handoff init` and the first checkpoint in one shell command before the
+first edit, and about 30% fewer words. On 2026-12-06 the same task was
+given directly to Codex (0.172.0, `gpt-6.2-sol`, medium) four times, twice
+with the 0.13.0 skill and twice with the new one, in the order old, new,
+new, old. Memories were off, `agent-handoff` was the only user skill
+enabled, a preflight confirmed it was the only one Codex could see, and
+each run worked in a directory with a random name. Claude Code could not
+be used: its login had expired.
+
+| | Old, 1 | Old, 2 | New, 1 | New, 2 |
+|---|---|---|---|---|
+| Commands that ran `handoff` | 4 | 5 | 2 | 2 |
+| All commands | 10 | 11 | 9 | 10 |
+| Checkpoint before first edit | yes | yes | yes | yes |
+| Test result recorded | yes | yes | yes | yes |
+| Tests pass | yes | yes | yes | yes |
+| Time | 54 s | 51 s | 51 s | 51 s |
+
+With the old skill Codex spent a command on `handoff --version` each time,
+and once on `handoff resume` with no package to resume; then `init`, the
+checkpoint and the test record. With the new one it ran `init` and the
+checkpoint together, then the test record — in one run the result and a
+closing checkpoint, as the skill allows. What it recorded was as
+substantive as before: each pre-edit checkpoint named the fixes for the
+bugs it had found. Two runs a side on one small task show the saving in
+commands, two or three per task; the times are too close, and the runs
+too few, to show one in seconds.
+
 ## What the drills do not show
 
 They are one small task, run once or twice in each direction; the times

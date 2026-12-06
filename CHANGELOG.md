@@ -11,6 +11,17 @@ is still below 1.0, so the interface may still change.
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-06
+
+The skill costs fewer steps per task, and the README says what the tool is
+for: keeping an interruption from costing the work, not making the next
+agent faster, which two experiments looked for and did not find. Given a
+small fix directly, Codex ran two commands for tracking with the new skill
+where it ran four or five with the old, and recorded as much. Upgrading:
+
+- Reinstall the skill from `skills/agent-handoff/` wherever it is
+  installed; `handoff agents` reports a copy that differs as outdated.
+
 ### Changed
 
 - The README now says what the tool is for and what it is not: it keeps an
@@ -29,8 +40,9 @@ is still below 1.0, so the interface may still change.
   it loads. The rules the recovery pilot found mattered are unchanged: a
   substantive checkpoint before the first edit, a finding recorded when it
   is settled, the first check after a fix recorded at once, and only
-  results that have been read. Reinstall the skill wherever it is
-  installed.
+  results that have been read. Measured with Codex on the failover
+  drill's task, it ran two commands for tracking where the old skill ran
+  four or five; see [the drill](docs/failover-drill.md#the-shorter-skill-measured-with-codex).
 
 ## [0.13.0] — 2026-11-23
 
